@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "command": "bidi-lifecycle-check",
+  "sourceCommit": "caea965d2a05fe38bf7a8bbda55a8285f415979b",
+  "sourceTree": "4229dbab5c0a1ff1d9b84749e78ec57bd55f306f",
+  "expectedExampleStatus": "pass",
+  "blobs": [
+    {
+      "path": ".gitattributes",
+      "oid": "6313b56c57848efce05faa7aa7e901ccfc2886ea"
+    },
+    {
+      "path": ".gitignore",
+      "oid": "27fcb44c3e17b01e89b3c06f5f677d7cfb4b0b4c"
+    },
+    {
+      "path": "cli.mjs",
+      "oid": "693c2015e51dfc6dd0690194e1c87403ac20bfb4"
+    },
+    {
+      "path": "src/contract.mjs",
+      "oid": "b358cf78d0c6a951356ef11de623ffd840c908fa"
+    },
+    {
+      "path": "src/tools/bidi-lifecycle-check.mjs",
+      "oid": "ae337568b5efeb32fe84e8fa271906cbf09c44e5"
+    },
+    {
+      "path": "test/bidi-lifecycle-check.test.mjs",
+      "oid": "d4585eb851a7396e9cbb3ffe71c23fd79e3f0765"
+    },
+    {
+      "path": "examples/bidi-lifecycle-check.json",
+      "oid": "9dccbd311996bab22e621724a9ada36de2c3307c"
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "runs": [
+    {
+      "id": "chromium-native",
+      "browser": "chromium",
+      "clockMode": "native",
+      "target": "performance",
+      "captured": true,
+      "methods": {
+        "addEventListener": true,
+        "removeEventListener": true,
+        "dispatchEvent": true
+      },
+      "steps": [
+        {
+          "op": "register",
+          "eventType": "resourcetimingbufferfull",
+          "listenerId": "onBufferFullA"
+        },
+        {
+          "op": "register",
+          "eventType": "resourcetimingbufferfull",
+          "listenerId": "onBufferFullB"
+        },
+        {
+          "op": "dispatch",
+          "eventType": "resourcetimingbufferfull",
+          "observedCalls": ["onBufferFullA", "onBufferFullB"]
+        },
+        {
+          "op": "remove",
+          "eventType": "resourcetimingbufferfull",
+          "listenerId": "onBufferFullA"
+        },
+        {
+          "op": "dispatch",
+          "eventType": "resourcetimingbufferfull",
+          "observedCalls": ["onBufferFullB"]
+        }
+      ]
+    },
+    {
+      "id": "chromium-fake",
+      "browser": "chromium",
+      "clockMode": "fake",
+      "target": "performance",
+      "captured": true,
+      "methods": {
+        "addEventListener": true,
+        "removeEventListener": true,
+        "dispatchEvent": true
+      },
+      "steps": [
+        {
+          "op": "register",
+          "eventType": "resourcetimingbufferfull",
+          "listenerId": "onBufferFullA"
+        },
+        {
+          "op": "register",
+          "eventType": "resourcetimingbufferfull",
+          "listenerId": "onBufferFullB"
+        },
+        {
+          "op": "advance-clock",
+          "deltaMs": 250,
+          "observedCalls": []
+        },
+        {
+          "op": "dispatch",
+          "eventType": "resourcetimingbufferfull",
+          "observedCalls": ["onBufferFullA", "onBufferFullB"]
+        },
+        {
+          "op": "remove",
+          "eventType": "resourcetimingbufferfull",
+          "listenerId": "onBufferFullA"
+        },
+        {
+          "op": "advance-clock",
+          "deltaMs": 500,
+          "observedCalls": []
+        },
+        {
+          "op": "dispatch",
+          "eventType": "resourcetimingbufferfull",
+          "observedCalls": ["onBufferFullB"]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "print-fit",
+      "name": "Print Fit",
+      "lane": "G4",
+      "type": "general",
+      "input": "{pageHeight,blocks:[{id,type,page,y,height}],footerRequired}",
+      "output": "Check captured print geometry for overflow, page footer absence and a heading stranded at the page bottom.",
+      "accept": "A footer missing on page two and one overflowing table are separately identified."
+    }
+  ]
+}

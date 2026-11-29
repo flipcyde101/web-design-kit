@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "implicit-visible-label",
+      "controlId": "search-field",
+      "controlRole": "searchbox",
+      "labels": [
+        {
+          "association": "implicit",
+          "text": "Search packages",
+          "visible": true,
+          "order": 0
+        }
+      ],
+      "expected": {
+        "accessibleName": "Search packages",
+        "ruleOutcome": "pass"
+      },
+      "observed": {
+        "accessibleName": "Search packages",
+        "ruleOutcome": "pass"
+      }
+    },
+    {
+      "id": "multiple-explicit-labels-ordered",
+      "controlId": "billing-email",
+      "controlRole": "textbox",
+      "labels": [
+        {
+          "association": "explicit",
+          "forId": "billing-email",
+          "text": "Address",
+          "visible": true,
+          "order": 2
+        },
+        {
+          "association": "explicit",
+          "forId": "billing-email",
+          "text": "Billing Email",
+          "visible": true,
+          "order": 1
+        },
+        {
+          "association": "none",
+          "text": "Unassociated hint",
+          "visible": true,
+          "order": 0
+        }
+      ],
+      "expected": {
+        "accessibleName": "Billing Email Address",
+        "ruleOutcome": "pass"
+      },
+      "observed": {
+        "accessibleName": "Billing Email Address",
+        "ruleOutcome": "pass"
+      }
+    },
+    {
+      "id": "aria-label-extending-visible-label",
+      "controlId": "save-btn",
+      "controlRole": "button",
+      "ariaLabel": "Save profile changes",
+      "labels": [
+        {
+          "association": "explicit",
+          "forId": "save-btn",
+          "text": "Save",
+          "visible": true,
+          "order": 0
+        }
+      ],
+      "expected": {
+        "accessibleName": "Save profile changes",
+        "ruleOutcome": "pass"
+      },
+      "observed": {
+        "accessibleName": "Save profile changes",
+        "ruleOutcome": "pass"
+      }
+    },
+    {
+      "id": "aria-label-overriding-visible-mismatch",
+      "controlId": "close-btn",
+      "controlRole": "button",
+      "ariaLabel": "Dismiss notification",
+      "labels": [
+        {
+          "association": "implicit",
+          "text": "Close",
+          "visible": true,
+          "order": 0
+        }
+      ],
+      "expected": {
+        "accessibleName": "Dismiss notification",
+        "ruleOutcome": "fail"
+      },
+      "observed": {
+        "accessibleName": "Dismiss notification",
+        "ruleOutcome": "fail"
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "screenshot-share",
+      "name": "Screenshot Share",
+      "lane": "G3",
+      "type": "general",
+      "input": "{width,height,rgba:[number],masks:[{x,y,width,height}]}",
+      "output": "Flatten transparent pixels and bake opaque masks into a new raster. Use a simple standalone browser surface for real local images when added by this lane.",
+      "accept": "Fixture pixels inside a mask are all opaque and independent of original values. Out-of-bounds or excessive canvas sizes are rejected."
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "pageHeight": 792,
+  "footerRequired": true,
+  "blocks": [
+    { "id": "h-intro", "type": "heading", "page": 1, "y": 72, "height": 28 },
+    { "id": "tbl-wide", "type": "table", "page": 1, "y": 580, "height": 250 },
+    { "id": "ftr-1", "type": "footer", "page": 1, "y": 756, "height": 20 },
+    { "id": "p-body", "type": "paragraph", "page": 2, "y": 72, "height": 300 },
+    { "id": "h-orphan", "type": "heading", "page": 2, "y": 680, "height": 26 }
+  ]
+}

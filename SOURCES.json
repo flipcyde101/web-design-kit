@@ -1,0 +1,62 @@
+[
+    {
+        "tool":  "accessible-label-oracle",
+        "repo":  "https://github.com/flipcyde101/accessible-label-oracle",
+        "commit":  "56a176b3a9424a4dded198b1288b935bebf6067b"
+    },
+    {
+        "tool":  "bidi-lifecycle-check",
+        "repo":  "https://github.com/flipcyde101/bidi-lifecycle-check",
+        "commit":  "ac032ed6ac27b2b3c4b2f0e4cdc306b3aab3e309"
+    },
+    {
+        "tool":  "browser-clock-events",
+        "repo":  "https://github.com/flipcyde101/browser-clock-events",
+        "commit":  "975f6c025faae0b9356375ebd50b95bad1bfce5a"
+    },
+    {
+        "tool":  "contrast-fixture-builder",
+        "repo":  "https://github.com/flipcyde101/contrast-fixture-builder",
+        "commit":  "3525d520479f1dc344f1de47556ea52da9dbfcaf"
+    },
+    {
+        "tool":  "crop-proof",
+        "repo":  "https://github.com/flipcyde101/crop-proof",
+        "commit":  "2541afe961d20aac475dfb23de7febae470d2be4"
+    },
+    {
+        "tool":  "ogforge",
+        "repo":  "https://github.com/flipcyde101/ogforge",
+        "commit":  "d78261b0a88acffe2046bf221868f61265b0a930"
+    },
+    {
+        "tool":  "paint-order-proof",
+        "repo":  "https://github.com/flipcyde101/paint-order-proof",
+        "commit":  "4541295fd80b6d7405888bdd629d03bd51c64434"
+    },
+    {
+        "tool":  "print-fit",
+        "repo":  "https://github.com/flipcyde101/print-fit",
+        "commit":  "b5efc3796d85bbdfe6a1dbacdf6cbec5905411e8"
+    },
+    {
+        "tool":  "screenshot-share",
+        "repo":  "https://github.com/flipcyde101/screenshot-share",
+        "commit":  "691e5227eb169f03c873c19ddfc5bec1202bea61"
+    },
+    {
+        "tool":  "svgtidy",
+        "repo":  "https://github.com/flipcyde101/svgtidy",
+        "commit":  "6246590d3b2705e210710a9cff42c7c5ca0725aa"
+    },
+    {
+        "tool":  "tokenlint",
+        "repo":  "https://github.com/flipcyde101/tokenlint",
+        "commit":  "f6ed0567b1089b0a34e84512f46f04dd24c49453"
+    },
+    {
+        "tool":  "traceguide",
+        "repo":  "https://github.com/flipcyde101/traceguide",
+        "commit":  "40c68c7755d2612a71353a3db1e13af8ba8814c4"
+    }
+]

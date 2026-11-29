@@ -1,0 +1,13 @@
+{
+    "name":  "contrast-fixture-builder",
+    "version":  "0.1.0",
+    "type":  "module",
+    "engines":  {
+                    "node":  "\u003e=24"
+                },
+    "scripts":  {
+                    "test":  "node --test"
+                },
+    "private":  true,
+    "license":  "MIT"
+}

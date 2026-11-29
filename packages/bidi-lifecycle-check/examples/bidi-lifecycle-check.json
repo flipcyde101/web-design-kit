@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "browser": "firefox",
+  "contexts": [
+    {
+      "id": "ctx-fresh",
+      "profileMode": "fresh"
+    },
+    {
+      "id": "ctx-restored",
+      "profileMode": "restored"
+    },
+    {
+      "id": "ctx-blank",
+      "profileMode": "restored"
+    }
+  ],
+  "events": [
+    {
+      "context": "ctx-fresh",
+      "navigation": null,
+      "type": "browsingContext.contextCreated",
+      "timestampMs": 100
+    },
+    {
+      "context": "ctx-fresh",
+      "navigation": "nav-fresh-1",
+      "type": "browsingContext.navigationStarted",
+      "timestampMs": 120,
+      "url": "https://app.example.test/dashboard"
+    },
+    {
+      "context": "ctx-fresh",
+      "navigation": "nav-fresh-1",
+      "type": "browsingContext.domContentLoaded",
+      "timestampMs": 180
+    },
+    {
+      "context": "ctx-fresh",
+      "navigation": "nav-fresh-1",
+      "type": "browsingContext.load",
+      "timestampMs": 220,
+      "title": "Team Dashboard"
+    },
+    {
+      "context": "ctx-restored",
+      "navigation": null,
+      "type": "browsingContext.contextCreated",
+      "timestampMs": 300
+    },
+    {
+      "context": "ctx-restored",
+      "navigation": "nav-restored-1",
+      "type": "browsingContext.navigationStarted",
+      "timestampMs": 310,
+      "url": "https://app.example.test/dashboard"
+    },
+    {
+      "context": "ctx-restored",
+      "navigation": "nav-restored-1",
+      "type": "browsingContext.domContentLoaded",
+      "timestampMs": 360
+    },
+    {
+      "context": "ctx-restored",
+      "navigation": "nav-restored-1",
+      "type": "browsingContext.load",
+      "timestampMs": 405
+    },
+    {
+      "context": "ctx-restored",
+      "navigation": "nav-restored-1",
+      "type": "page.titleObserved",
+      "timestampMs": 410,
+      "title": "Team Dashboard"
+    },
+    {
+      "context": "ctx-blank",
+      "navigation": "nav-blank-1",
+      "type": "browsingContext.navigationStarted",
+      "timestampMs": 500,
+      "url": "about:blank",
+      "intentionallyBlank": true
+    },
+    {
+      "context": "ctx-blank",
+      "navigation": "nav-blank-1",
+      "type": "browsingContext.domContentLoaded",
+      "timestampMs": 510
+    },
+    {
+      "context": "ctx-blank",
+      "navigation": "nav-blank-1",
+      "type": "browsingContext.load",
+      "timestampMs": 515,
+      "title": ""
+    }
+  ],
+  "tracePoints": [
+    {
+      "callId": "goto-restored-1",
+      "method": "goto",
+      "context": "ctx-restored",
+      "navigation": "nav-restored-1",
+      "url": "https://app.example.test/dashboard",
+      "startTime": 305,
+      "endTime": 415
+    }
+  ]
+}

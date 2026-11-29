@@ -1,0 +1,13 @@
+{
+    "name":  "screenshot-share",
+    "type":  "module",
+    "engines":  {
+                    "node":  "\u003e=24"
+                },
+    "scripts":  {
+                    "test":  "node --test"
+                },
+    "version":  "0.1.0",
+    "private":  true,
+    "license":  "MIT"
+}

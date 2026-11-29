@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "crop-proof",
+      "name": "Crop Proof",
+      "lane": "G3",
+      "type": "general",
+      "input": "{image:{width,height},targets:[{width,height}],protected:[{x,y,width,height}]}",
+      "output": "Compare centered cover-crop rectangles and report protected areas that would be cut, with numeric extents.",
+      "accept": "A protected logo outside a square crop is flagged. Full-ratio crop preserves it."
+    }
+  ]
+}

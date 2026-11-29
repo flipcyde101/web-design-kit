@@ -1,0 +1,22 @@
+{
+  "name": "web-design-kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Twelve local, zero-cloud CLI tools for web design QA: tokens and contrast, SVG, social cards, print fit, crops, accessibility labels and browser evidence.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "web-design-kit": "./bin/web-design-kit.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w traceguide",
+    "test": "npm test --workspaces --if-present",
+    "list": "node bin/web-design-kit.mjs --list"
+  }
+}

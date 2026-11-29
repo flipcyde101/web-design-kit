@@ -1,0 +1,37 @@
+{
+    "name":  "tokenlint",
+    "version":  "0.1.0",
+    "description":  "Zero-dependency design system token, dark-mode parity, and WCAG 2.1 contrast auditor with localhost inspector",
+    "type":  "module",
+    "bin":  {
+                "tokenlint":  "./bin/tokenlint.js"
+            },
+    "main":  "./src/index.js",
+    "exports":  {
+                    ".":  "./src/index.js"
+                },
+    "files":  [
+                  "bin/",
+                  "src/",
+                  "README.md",
+                  "LICENSE"
+              ],
+    "scripts":  {
+                    "test":  "node --test",
+                    "start":  "node ./bin/tokenlint.js"
+                },
+    "engines":  {
+                    "node":  "\u003e=24.0.0"
+                },
+    "keywords":  [
+                     "design-tokens",
+                     "css-variables",
+                     "wcag",
+                     "contrast",
+                     "accessibility",
+                     "dark-mode",
+                     "tailwind"
+                 ],
+    "private":  true,
+    "license":  "MIT"
+}

@@ -1,0 +1,32 @@
+{
+    "name":  "ogforge",
+    "version":  "0.1.0",
+    "description":  "Zero-dependency social preview card generator in SVG and pure-Node PNG with live preview studio",
+    "type":  "module",
+    "bin":  {
+                "ogforge":  "./bin/ogforge.js"
+            },
+    "exports":  "./src/index.js",
+    "files":  [
+                  "bin",
+                  "src",
+                  "README.md",
+                  "LICENSE"
+              ],
+    "scripts":  {
+                    "test":  "node --test"
+                },
+    "engines":  {
+                    "node":  "\u003e=24.0.0"
+                },
+    "keywords":  [
+                     "opengraph",
+                     "social-card",
+                     "og-image",
+                     "svg",
+                     "png",
+                     "cli"
+                 ],
+    "private":  true,
+    "license":  "MIT"
+}

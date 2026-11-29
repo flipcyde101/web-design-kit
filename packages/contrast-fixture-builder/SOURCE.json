@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "command": "contrast-fixture-builder",
+  "sourceCommit": "caea965d2a05fe38bf7a8bbda55a8285f415979b",
+  "sourceTree": "4229dbab5c0a1ff1d9b84749e78ec57bd55f306f",
+  "expectedExampleStatus": "pass",
+  "blobs": [
+    {
+      "path": ".gitattributes",
+      "oid": "6313b56c57848efce05faa7aa7e901ccfc2886ea"
+    },
+    {
+      "path": ".gitignore",
+      "oid": "27fcb44c3e17b01e89b3c06f5f677d7cfb4b0b4c"
+    },
+    {
+      "path": "cli.mjs",
+      "oid": "693c2015e51dfc6dd0690194e1c87403ac20bfb4"
+    },
+    {
+      "path": "src/contract.mjs",
+      "oid": "b358cf78d0c6a951356ef11de623ffd840c908fa"
+    },
+    {
+      "path": "src/tools/contrast-fixture-builder.mjs",
+      "oid": "2616e9b9cc8f5c04544856e67de71c299a7f7ca0"
+    },
+    {
+      "path": "test/contrast-fixture-builder.test.mjs",
+      "oid": "6132c5eb493a8696e9583616da011824209e9472"
+    },
+    {
+      "path": "examples/contrast-fixture-builder.json",
+      "oid": "6ef11b0f4a2efd04644472965a9a05c182b0a96a"
+    }
+  ]
+}

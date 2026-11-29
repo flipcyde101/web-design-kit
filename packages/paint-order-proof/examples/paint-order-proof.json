@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "observationId": "obs-float-card-01",
+  "capture": {
+    "observationId": "obs-float-card-01",
+    "samplePoint": {
+      "x": 140,
+      "y": 24
+    },
+    "intendedForeground": {
+      "selector": "p#article-copy",
+      "rect": {
+        "x": 16,
+        "y": 12,
+        "w": 320,
+        "h": 48
+      },
+      "glyphRect": {
+        "x": 112,
+        "y": 14,
+        "w": 210,
+        "h": 22
+      }
+    },
+    "intendedBackground": {
+      "selector": "section#article-card",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 360,
+        "h": 96
+      }
+    },
+    "contrastRatio": 8.4,
+    "requiredContrastRatio": 4.5,
+    "stack": [
+      {
+        "selector": "p#article-copy",
+        "position": "static",
+        "float": "none",
+        "topLayer": false,
+        "opacity": 1,
+        "transparentBackground": true
+      },
+      {
+        "selector": "section#article-card",
+        "position": "static",
+        "float": "none",
+        "topLayer": false,
+        "opacity": 1,
+        "transparentBackground": false
+      }
+    ],
+    "overlappingElements": [
+      {
+        "selector": "aside#pullquote-float",
+        "position": "relative",
+        "float": "left",
+        "topLayer": false,
+        "opacity": 1,
+        "transparentBackground": false,
+        "rect": {
+          "x": 16,
+          "y": 12,
+          "w": 84,
+          "h": 40
+        }
+      }
+    ]
+  },
+  "axe": {
+    "observationId": "obs-float-card-01",
+    "ruleId": "color-contrast",
+    "targetSelector": "p#article-copy",
+    "outcome": "pass",
+    "relatedSelectors": [
+      "section#article-card"
+    ]
+  }
+}

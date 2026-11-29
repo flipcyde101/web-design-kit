@@ -1,6 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { collectSvgFiles, stemPrefix } from './fs-utils.js';
+import { collectSvgFiles, readSvgFile, stemPrefix } from './fs-utils.js';
+import {
+  SvgInputError,
+  TEXT_ELEMENTS,
+  parseStyleDeclarations,
+  readSvg,
+  serializeStyleDeclarations
+} from './svg-policy.js';
+import { getAttr, serializeSvg, setAttr, walkElements } from './svg-tree.js';
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
+const SAFE_ID_PREFIX_RE = /^[A-Za-z_][A-Za-z0-9_.:-]*$/;
 
 function normalizeHex(hex) {
   const clean = hex.trim().toLowerCase();
@@ -22,213 +33,201 @@ function isAchromaticGray(normHex) {
   return r === g && g === b;
 }
 
-function convertMonochromeHexToCurrentColor(svg) {
-  const allColors = new Set();
-  const attrRegex = /\b(?:fill|stroke)\s*=\s*(?:"(#[0-9a-fA-F]{3,8})"|'(#[0-9a-fA-F]{3,8})')/g;
-  let match;
-  while ((match = attrRegex.exec(svg)) !== null) {
-    allColors.add(normalizeHex(match[1] || match[2]));
-  }
-  const styleRegex = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-  while ((match = styleRegex.exec(svg)) !== null) {
-    const body = match[1] ?? match[2];
-    const propRegex = /\b(?:fill|stroke)\s*:\s*(#[0-9a-fA-F]{3,8})/gi;
-    let pm;
-    while ((pm = propRegex.exec(body)) !== null) {
-      allColors.add(normalizeHex(pm[1]));
-    }
-  }
+function isPaintProp(name) {
+  return name === 'fill' || name === 'stroke';
+}
 
-  if (allColors.size === 0) return svg;
+function collectPaintColors(root) {
+  const colors = new Set();
+  walkElements(root, (el) => {
+    for (const attr of el.attrs) {
+      if (isPaintProp(attr.name) && HEX_COLOR_RE.test(attr.value.trim())) {
+        colors.add(normalizeHex(attr.value));
+      }
+      if (attr.name === 'style') {
+        for (const d of parseStyleDeclarations(attr.value)) {
+          if (isPaintProp(d.prop) && HEX_COLOR_RE.test(d.value)) {
+            colors.add(normalizeHex(d.value));
+          }
+        }
+      }
+    }
+  });
+  return colors;
+}
+
+function convertMonochromeHexToCurrentColor(root) {
+  const allColors = collectPaintColors(root);
+  if (allColors.size === 0) return;
 
   const nonWhite = new Set([...allColors].filter((c) => c !== '#ffffff' && c !== '#ffffffff'));
   const isMonochrome =
     nonWhite.size === 1 ||
     (nonWhite.size > 1 && [...nonWhite].every(isAchromaticGray)) ||
-    (nonWhite.size === 0 && allColors.size > 0);
-
-  if (!isMonochrome) return svg;
+    nonWhite.size === 0;
+  if (!isMonochrome) return;
 
   const targets = nonWhite.size > 0 ? nonWhite : allColors;
+  const shouldConvert = (value) => HEX_COLOR_RE.test(value.trim()) && targets.has(normalizeHex(value));
 
-  let out = svg.replace(
-    /\b(fill|stroke)\s*=\s*(?:"(#[0-9a-fA-F]{3,8})"|'(#[0-9a-fA-F]{3,8})')/g,
-    (full, prop, dq, sq) => {
-      const norm = normalizeHex(dq || sq);
-      return targets.has(norm) ? `${prop}="currentColor"` : full;
+  walkElements(root, (el) => {
+    for (const attr of el.attrs) {
+      if (isPaintProp(attr.name) && shouldConvert(attr.value)) {
+        attr.value = 'currentColor';
+      }
+      if (attr.name === 'style') {
+        const decls = parseStyleDeclarations(attr.value).map((d) =>
+          isPaintProp(d.prop) && shouldConvert(d.value) ? { prop: d.prop, value: 'currentColor' } : d
+        );
+        attr.value = serializeStyleDeclarations(decls);
+      }
     }
-  );
-
-  out = out.replace(/\bstyle\s*=\s*("([^"]*)"|'([^']*)')/g, (full, quoted, dq, sq) => {
-    const quote = quoted[0];
-    const body = dq ?? sq;
-    const replaced = body.replace(
-      /\b(fill|stroke)(\s*:\s*)(#[0-9a-fA-F]{3,8})/gi,
-      (m, prop, sep, hex) => (targets.has(normalizeHex(hex)) ? `${prop}${sep}currentColor` : m)
-    );
-    return `style=${quote}${replaced}${quote}`;
   });
-
-  return out;
 }
 
-function prefixInternalIds(svg, rawPrefix) {
-  const cleanPrefix = String(rawPrefix || 'svg-').endsWith('-')
-    ? String(rawPrefix)
-    : `${rawPrefix}-`;
+function prefixInternalIds(root, rawPrefix) {
+  const requested = String(rawPrefix || 'svg-');
+  const cleanPrefix = requested.endsWith('-') ? requested : `${requested}-`;
+  if (!SAFE_ID_PREFIX_RE.test(cleanPrefix)) {
+    throw new Error(
+      `Invalid id prefix "${requested}": start with a letter or "_" and use only letters, digits, "_", "-", "." or ":"`
+    );
+  }
 
   const idMap = new Map();
-  const declRegex = /\bid\s*=\s*(?:"([^"]+)"|'([^']+)')/g;
-  let match;
-  while ((match = declRegex.exec(svg)) !== null) {
-    const oldId = match[1] ?? match[2];
-    if (!idMap.has(oldId)) {
-      const newId = oldId.startsWith(cleanPrefix) ? oldId : `${cleanPrefix}${oldId}`;
-      idMap.set(oldId, newId);
+  walkElements(root, (el) => {
+    const id = getAttr(el, 'id');
+    if (id !== undefined && !idMap.has(id)) {
+      idMap.set(id, id.startsWith(cleanPrefix) ? id : `${cleanPrefix}${id}`);
     }
+  });
+  if (idMap.size === 0) return;
+
+  const claimed = new Map();
+  for (const [oldId, newId] of idMap) {
+    if (claimed.has(newId)) {
+      throw new SvgInputError(
+        'id-prefix-collision',
+        `Prefixing would make ids "${claimed.get(newId)}" and "${oldId}" collide as "${newId}"`,
+        'unsupported'
+      );
+    }
+    claimed.set(newId, oldId);
   }
 
-  if (idMap.size === 0) return svg;
+  const mapUrlRefs = (value) =>
+    value.replace(/url\(\s*(['"]?)#([^)'"\s]+)\1\s*\)/g, (full, quote, refId) => {
+      const mapped = idMap.get(refId);
+      return mapped ? `url(${quote}#${mapped}${quote})` : full;
+    });
 
-  let out = svg.replace(/\bid\s*=\s*(?:"([^"]+)"|'([^']+)')/g, (full, dq, sq) => {
-    const oldId = dq ?? sq;
-    const mapped = idMap.get(oldId);
-    return mapped ? `id="${mapped}"` : full;
-  });
-
-  out = out.replace(/url\(\s*(['"]?)#([^)'"\s]+)\1\s*\)/g, (full, quote, refId) => {
-    const mapped = idMap.get(refId);
-    return mapped ? `url(${quote}#${mapped}${quote})` : full;
-  });
-
-  out = out.replace(/\b((?:xlink:)?href)\s*=\s*(?:"#([^"]+)"|'#([^']+)')/g, (full, attr, dq, sq) => {
-    const refId = dq ?? sq;
-    const mapped = idMap.get(refId);
-    return mapped ? `${attr}="#${mapped}"` : full;
-  });
-
-  out = out.replace(
-    /\b(aria-labelledby|aria-describedby)\s*=\s*(?:"([^"]+)"|'([^']+)')/g,
-    (full, attr, dq, sq) => {
-      const val = dq ?? sq;
-      const tokens = val.trim().split(/\s+/).map((t) => idMap.get(t) || t);
-      return `${attr}="${tokens.join(' ')}"`;
-    }
-  );
-
-  return out;
-}
-
-function normalizeRootViewBox(svg) {
-  return svg.replace(/<svg\b[^>]*>/i, (openTag) => {
-    const vbMatch = openTag.match(/\bviewBox\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-    if (vbMatch) {
-      const rawVb = (vbMatch[1] ?? vbMatch[2]).trim();
-      const cleaned = rawVb
-        .replace(/px\b/gi, '')
-        .split(/[\s,]+/)
-        .filter(Boolean)
-        .join(' ');
-      return openTag.replace(vbMatch[0], `viewBox="${cleaned}"`);
-    }
-
-    const wMatch = openTag.match(/\bwidth\s*=\s*(?:"\s*(\d+(?:\.\d+)?)(?:px)?\s*"|'\s*(\d+(?:\.\d+)?)(?:px)?\s*')/i);
-    const hMatch = openTag.match(/\bheight\s*=\s*(?:"\s*(\d+(?:\.\d+)?)(?:px)?\s*"|'\s*(\d+(?:\.\d+)?)(?:px)?\s*')/i);
-    if (wMatch && hMatch) {
-      const w = wMatch[1] ?? wMatch[2];
-      const h = hMatch[1] ?? hMatch[2];
-      if (openTag.endsWith('/>')) {
-        return `${openTag.slice(0, -2)} viewBox="0 0 ${w} ${h}"/>`;
+  walkElements(root, (el) => {
+    for (const attr of el.attrs) {
+      if (attr.name === 'id') {
+        attr.value = idMap.get(attr.value) ?? attr.value;
+      } else if (attr.name === 'href' || attr.name === 'xlink:href') {
+        const mapped = idMap.get(attr.value.slice(1));
+        if (mapped) attr.value = `#${mapped}`;
+      } else if (attr.name === 'aria-labelledby' || attr.name === 'aria-describedby') {
+        attr.value = attr.value
+          .trim()
+          .split(/\s+/)
+          .map((token) => idMap.get(token) || token)
+          .join(' ');
+      } else {
+        attr.value = mapUrlRefs(attr.value);
       }
-      return `${openTag.slice(0, -1)} viewBox="0 0 ${w} ${h}">`;
     }
-    return openTag;
   });
 }
 
-function compactTagWhitespace(tag) {
-  // Preserve quoted strings while collapsing whitespace outside quotes
-  const parts = [];
-  let inQuote = null;
-  let buf = '';
-  for (let i = 0; i < tag.length; i++) {
-    const ch = tag[i];
-    if (inQuote) {
-      buf += ch;
-      if (ch === inQuote) {
-        parts.push({ quoted: true, text: buf });
-        buf = '';
-        inQuote = null;
-      }
-    } else if (ch === '"' || ch === "'") {
-      if (buf) parts.push({ quoted: false, text: buf });
-      buf = ch;
-      inQuote = ch;
-    } else {
-      buf += ch;
-    }
+function normalizeRootViewBox(root) {
+  const viewBox = getAttr(root, 'viewBox');
+  if (viewBox !== undefined) {
+    setAttr(
+      root,
+      'viewBox',
+      viewBox.trim().replace(/px\b/gi, '').split(/[\s,]+/).filter(Boolean).join(' ')
+    );
+    return;
   }
-  if (buf) parts.push({ quoted: false, text: buf });
-
-  const joined = parts
-    .map((p) => (p.quoted ? p.text : p.text.replace(/\s+/g, ' ')))
-    .join('');
-
-  return joined
-    .replace(/\s+\/>$/, '/>')
-    .replace(/\s+>$/, '>');
+  const dimension = /^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/;
+  const w = dimension.exec(getAttr(root, 'width') ?? '');
+  const h = dimension.exec(getAttr(root, 'height') ?? '');
+  if (w && h) setAttr(root, 'viewBox', `0 0 ${w[1]} ${h[1]}`);
 }
 
-export function optimizeSvgContent(svg, {
+function removeEmptyDefs(element) {
+  element.children = element.children.filter((child) => {
+    if (child.type !== 'element') return true;
+    removeEmptyDefs(child);
+    return !(child.name === 'defs' && child.children.length === 0);
+  });
+}
+
+function compactGeometry(root) {
+  walkElements(root, (el) => {
+    for (const attr of el.attrs) {
+      if (attr.name === 'd' || attr.name === 'points') {
+        attr.value = attr.value.trim().replace(/\s+/g, ' ').replace(/\s*,\s*/g, ',');
+      }
+    }
+  });
+}
+
+const RENDERED_TEXT_ELEMENTS = new Set(['text', 'tspan', 'textPath']);
+
+function hasRenderedText(element) {
+  if (RENDERED_TEXT_ELEMENTS.has(element.name) && element.children.some((c) => c.type === 'text' && c.value !== '')) {
+    return true;
+  }
+  return element.children.some((c) => c.type === 'element' && hasRenderedText(c));
+}
+
+// xml:space only matters for rendered text. Keep every declaration (including a
+// nested "default") when such text exists; otherwise it is editor bloat.
+function pruneXmlSpace(root) {
+  if (hasRenderedText(root)) return;
+  walkElements(root, (el) => {
+    el.attrs = el.attrs.filter((a) => a.name !== 'xml:space');
+  });
+}
+
+function dropInterTagWhitespace(element) {
+  if (TEXT_ELEMENTS.has(element.name)) return;
+  element.children = element.children.filter((child) => child.type === 'element');
+  element.children.forEach(dropInterTagWhitespace);
+}
+
+/**
+ * Apply the optimizations to an already validated clean tree (mutates it).
+ */
+export function optimizeSvgTree(root, {
   currentColor = false,
   prefixIds = false,
   idPrefix = 'svg-'
 } = {}) {
-  let out = String(svg ?? '').replace(/^\uFEFF/, '');
+  removeEmptyDefs(root);
+  normalizeRootViewBox(root);
+  if (currentColor) convertMonochromeHexToCurrentColor(root);
+  if (prefixIds) prefixInternalIds(root, idPrefix);
+  compactGeometry(root);
+  dropInterTagWhitespace(root);
+  pruneXmlSpace(root);
+  return root;
+}
 
-  // Strip XML prolog, DOCTYPE, and comments
-  out = out.replace(/<\?xml\b[\s\S]*?\?>/gi, '');
-  out = out.replace(/<!DOCTYPE[^>\[]*(?:\[[\s\S]*?\])?\s*>/gi, '');
-  out = out.replace(/<!--[\s\S]*?-->/g, '');
-
-  // Strip editor metadata elements
-  out = out.replace(/<metadata\b[^>]*>[\s\S]*?<\/metadata>/gi, '');
-  out = out.replace(/<metadata\b[^>]*\/>/gi, '');
-  out = out.replace(/<(?:sodipodi|inkscape):[a-zA-Z0-9_-]+\b[^>]*>[\s\S]*?<\/(?:sodipodi|inkscape):[a-zA-Z0-9_-]+>/gi, '');
-  out = out.replace(/<(?:sodipodi|inkscape):[a-zA-Z0-9_-]+\b[^>]*\/>/gi, '');
-  out = out.replace(/<rdf:RDF\b[^>]*>[\s\S]*?<\/rdf:RDF>/gi, '');
-
-  // Strip editor namespaces and attributes
-  out = out.replace(/\s+xmlns:(?:inkscape|sodipodi|dc|cc|rdf|svg)\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
-  out = out.replace(/\s+(?:inkscape|sodipodi):[a-zA-Z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*')/gi, '');
-  out = out.replace(/\s+xml:space\s*=\s*(?:"preserve"|'preserve')/gi, '');
-
-  // Remove empty <defs>
-  out = out.replace(/<defs\b[^>]*>\s*<\/defs>/gi, '');
-  out = out.replace(/<defs\s*\/>/gi, '');
-
-  // Normalize or synthesize viewBox
-  out = normalizeRootViewBox(out);
-
-  // Optional transformations
-  if (currentColor) {
-    out = convertMonochromeHexToCurrentColor(out);
-  }
-  if (prefixIds) {
-    out = prefixInternalIds(out, idPrefix);
-  }
-
-  // Compact path data and polygon points whitespace
-  out = out.replace(/\b(d|points)\s*=\s*(?:"([^"]*)"|'([^']*)')/g, (full, attr, dq, sq) => {
-    const val = (dq ?? sq).trim().replace(/\s+/g, ' ').replace(/\s*,\s*/g, ',');
-    return `${attr}="${val}"`;
-  });
-
-  // Compact opening/self-closing tags and collapse inter-tag whitespace
-  out = out.replace(/<[a-zA-Z][^>]*>/g, compactTagWhitespace);
-  out = out.replace(/>\s+</g, '><');
-
-  return out.trim();
+/**
+ * Parse, validate, optimize and re-serialize SVG source.
+ *
+ * Throws SvgInputError when the input is malformed or outside the supported,
+ * conservative SVG subset (scripts, event handlers, external references,
+ * custom entities and similar are rejected, not stripped). Output is generated
+ * from the parsed tree with explicit escaping.
+ */
+export function optimizeSvgContent(svg, options = {}) {
+  const tree = readSvg(String(svg ?? ''));
+  return serializeSvg(optimizeSvgTree(tree, options));
 }
 
 export function optimizePath(fileOrDir, {
@@ -247,17 +246,26 @@ export function optimizePath(fileOrDir, {
   const svgFiles = collectSvgFiles(rootResolved);
 
   const results = [];
+  const rejected = [];
   let totalOriginalBytes = 0;
   let totalOptimizedBytes = 0;
 
   for (const fp of svgFiles) {
-    const original = fs.readFileSync(fp, 'utf8');
-    const prefix = idPrefix || stemPrefix(fp);
-    const optimized = optimizeSvgContent(original, {
-      currentColor,
-      prefixIds,
-      idPrefix: prefix
-    });
+    let original;
+    let optimized;
+    try {
+      original = readSvgFile(fp);
+      optimized = optimizeSvgContent(original, {
+        currentColor,
+        prefixIds,
+        idPrefix: idPrefix || stemPrefix(fp)
+      });
+    } catch (err) {
+      if (!(err instanceof SvgInputError)) throw err;
+      // Rejected input never produces output: nothing is written for this file.
+      rejected.push({ file: fp, code: err.code, category: err.category, message: err.message });
+      continue;
+    }
 
     const originalBytes = Buffer.byteLength(original, 'utf8');
     const optimizedBytes = Buffer.byteLength(optimized, 'utf8');
@@ -298,8 +306,10 @@ export function optimizePath(fileOrDir, {
     : 0;
 
   return {
-    ok: true,
+    ok: rejected.length === 0,
     totalFiles: results.length,
+    rejectedFiles: rejected.length,
+    rejected,
     totalOriginalBytes,
     totalOptimizedBytes,
     totalSavedBytes,

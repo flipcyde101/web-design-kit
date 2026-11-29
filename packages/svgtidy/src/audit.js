@@ -1,5 +1,5 @@
-import fs from 'node:fs';
-import { collectSvgFiles } from './fs-utils.js';
+import { collectSvgFiles, readSvgFile } from './fs-utils.js';
+import { SvgInputError, validateSvgSource } from './svg-policy.js';
 
 export function auditSvgContent(svg, filePath = 'inline.svg') {
   const issues = [];
@@ -123,6 +123,19 @@ export function auditSvgContent(svg, filePath = 'inline.svg') {
     });
   }
 
+  // Same strict reader and allowlist that optimize and component enforce.
+  try {
+    validateSvgSource(raw);
+  } catch (err) {
+    if (!(err instanceof SvgInputError)) throw err;
+    issues.push({
+      code: 'unsupported-svg',
+      severity: err.category === 'unsupported' ? 'warning' : 'error',
+      reason: err.code,
+      message: `svgtidy optimize/component would reject this file: [${err.code}] ${err.message}`
+    });
+  }
+
   const hasError = issues.some((i) => i.severity === 'error');
   return {
     file: filePath,
@@ -133,7 +146,18 @@ export function auditSvgContent(svg, filePath = 'inline.svg') {
 
 export function auditPath(fileOrDir) {
   const svgFiles = collectSvgFiles(fileOrDir);
-  const files = svgFiles.map((fp) => auditSvgContent(fs.readFileSync(fp, 'utf8'), fp));
+  const files = svgFiles.map((fp) => {
+    try {
+      return auditSvgContent(readSvgFile(fp), fp);
+    } catch (err) {
+      if (!(err instanceof SvgInputError)) throw err;
+      return {
+        file: fp,
+        ok: false,
+        issues: [{ code: 'unsupported-svg', severity: 'error', reason: err.code, message: err.message }]
+      };
+    }
+  });
 
   const issueCounts = { error: 0, warning: 0, info: 0, total: 0 };
   let filesWithIssues = 0;

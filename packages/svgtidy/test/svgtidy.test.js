@@ -229,3 +229,17 @@ test('repository contains zero U+2014 em dashes', () => {
   }
   walk(REPO_ROOT);
 });
+
+test('optimizer reports preview without saving until a write flag is provided', (t) => {
+  const dir = makeTempDir();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'sample.svg');
+  const original = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><!-- preview --><path d="M0 0h10"/></svg>';
+  fs.writeFileSync(file, original, 'utf8');
+  const run = (...args) => execFileSync(process.execPath, [BIN_PATH, 'optimize', file, ...args], { encoding: 'utf8' });
+  assert.match(run(), /Preview.*would save/s);
+  assert.equal(JSON.parse(run('--json')).dryRun, true);
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  assert.equal(JSON.parse(run('--in-place', '--json')).dryRun, false);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /preview/);
+});

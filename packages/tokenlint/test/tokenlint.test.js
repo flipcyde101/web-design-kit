@@ -198,6 +198,121 @@ test('supports Tailwind v3 config and tokens.json explicit pairs', async () => {
   });
 });
 
+test('var(--name, fallback) accepts valid fallbacks and inspects nested fallbacks only when required', async () => {
+  await withTempDir(async (dir) => {
+    fs.writeFileSync(
+      path.join(dir, 'tokens.css'),
+      `:root {
+  --bg-primary: #ffffff;
+  --fg-primary: var(--missing-fg-override, rgb(15, 23, 42));
+  --border-default: #cbd5e1;
+}
+.dark {
+  --bg-primary: #0f172a;
+  --fg-primary: #f8fafc;
+  --border-default: #334155;
+}
+.panel {
+  color: var(--missing-color, currentColor);
+  font-family: var(--missing-font, "Inter", sans-serif);
+  content: var(--missing-quoted-double, "a)b \\"c\\"");
+  --single-quoted: var(--missing-quoted-single, 'x)y', var(--border-default));
+  --quoted-skip-double: var(--bg-primary, "a) \\"b)\\"" var(--unused-after-double-quote));
+  --quoted-skip-single: var(--bg-primary, 'a) \\'b)\\'' var(--unused-after-single-quote));
+  border-color: var(--missing-border, var(--border-default));
+  outline-color: var(--missing-a, var(--missing-b, currentColor));
+  background: var(--bg-primary, var(--unused-missing-fallback));
+}
+`,
+      'utf8'
+    );
+
+    fs.writeFileSync(
+      path.join(dir, 'Card.vue'),
+      `<template><div class="card">Card</div></template>
+<style scoped>
+.card {
+  gap: var(--missing-gap, 12px);
+  color: var(--missing-vue-fg, var(--fg-primary));
+}
+</style>
+`,
+      'utf8'
+    );
+
+    fs.writeFileSync(
+      path.join(dir, 'Chip.svelte'),
+      `<div class="chip">Chip</div>
+<style>
+.chip {
+  padding: var(--missing-pad, calc(4px + 2px));
+}
+</style>
+`,
+      'utf8'
+    );
+
+    fs.writeFileSync(
+      path.join(dir, 'Badge.tsx'),
+      `export function Badge() {
+  return <span style={{ color: 'var(--missing-tsx-fg, currentColor)' }}>OK</span>;
+}
+`,
+      'utf8'
+    );
+
+    const report = auditDirectory(dir);
+    const undefinedIssues = report.issues.filter((i) => i.rule === 'undefined-token');
+    assert.deepEqual(undefinedIssues, [], `Expected zero undefined-token issues, got: ${JSON.stringify(undefinedIssues)}`);
+    assert.equal(report.summary.errors, 0);
+    assert.ok(
+      report.pairs.some((p) => p.fg === '--fg-primary' && p.bg === '--bg-primary' && p.mode === 'light' && p.aa === true),
+      'expected nested rgb() fallback inside --fg-primary to resolve for WCAG contrast'
+    );
+  });
+});
+
+test('flags unresolved nested fallback var() references when required and empty fallbacks', async () => {
+  await withTempDir(async (dir) => {
+    fs.writeFileSync(
+      path.join(dir, 'tokens.css'),
+      `:root {
+  --bg-primary: #ffffff;
+  --fg-primary: #0f172a;
+}
+.dark {
+  --bg-primary: #0f172a;
+  --fg-primary: #f8fafc;
+}
+.broken {
+  border-color: var(--missing-outer, var(--missing-inner));
+  outline-color: var(--missing-c1, var(--missing-c2, var(--missing-c3)));
+  background: var(--missing-mix, color-mix(in srgb, var(--bg-primary) 50%, var(--missing-mix-arg)));
+  content: var(--missing-quoted-nested, "ok) \\"q\\"" var(--missing-after-quoted));
+  padding: var(--missing-empty, );
+  margin: var(--missing-plain);
+}
+`,
+      'utf8'
+    );
+
+    const report = auditDirectory(dir);
+    const undefinedTokens = report.issues
+      .filter((i) => i.rule === 'undefined-token')
+      .map((i) => i.token)
+      .sort();
+
+    assert.deepEqual(undefinedTokens, [
+      '--missing-after-quoted',
+      '--missing-c3',
+      '--missing-empty',
+      '--missing-inner',
+      '--missing-mix-arg',
+      '--missing-plain'
+    ]);
+  });
+});
+
 test('ui server runs on --port 0 and serves HTML, /api/report, and /api/contrast', async () => {
   await withTempDir(async (dir) => {
     fs.writeFileSync(

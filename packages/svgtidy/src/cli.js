@@ -20,7 +20,12 @@ Commands:
               and XML/editor metadata bloat.
   optimize    Strip comments/DOCTYPE/editor metadata, collapse whitespace, normalize viewBox,
               convert monochrome hex fills/strokes to currentColor, and prefix internal IDs.
-  component   Emit a clean typed/props-ready React, Svelte, Vue, or HTML component.
+              Input is parsed as strict XML and checked against a conservative allowlist.
+              Unsafe or unsupported SVG is rejected (exit 1) and no output is written for it.
+  component   Emit a clean typed/props-ready React, Svelte, Vue, or HTML component
+              from the same validated input. Rejected input produces no file.
+
+svgtidy is for trusted or reviewed icon files. It is not a sanitizer for hostile SVG.
 `;
 
 function parseArgs(argv) {
@@ -148,22 +153,28 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
         outDir: flags['out-dir']
       });
 
+      const dryRun = !flags['in-place'] && !flags['out-dir'];
       if (flags.json) {
-        io.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+        io.stdout.write(`${JSON.stringify({ ...report, dryRun }, null, 2)}\n`);
       } else {
+        if (dryRun) io.stdout.write('Preview. Use --in-place or --out-dir to save the result.\n');
+        const savingsLabel = dryRun ? 'would save' : 'saved';
         for (const item of report.files) {
           const dest = item.outputPath ? ` -> ${item.outputPath}` : '';
           io.stdout.write(
             `${item.file}${dest}: ${item.originalBytes} B -> ${item.optimizedBytes} B ` +
-            `(saved ${item.savedBytes} B / ${item.savedPercent}%)\n`
+            `(${savingsLabel} ${item.savedBytes} B / ${item.savedPercent}%)\n`
           );
         }
         io.stdout.write(
           `Total (${report.totalFiles} file(s)): ${report.totalOriginalBytes} B -> ${report.totalOptimizedBytes} B ` +
-          `(saved ${report.totalSavedBytes} B / ${report.totalSavedPercent}%)\n`
+          `(${savingsLabel} ${report.totalSavedBytes} B / ${report.totalSavedPercent}%)\n`
         );
       }
-      return 0;
+      for (const item of report.rejected) {
+        io.stderr.write(`REJECTED ${item.file}: [${item.code}] ${item.message}\n`);
+      }
+      return report.ok ? 0 : 1;
     }
 
     if (command === 'component') {
@@ -189,7 +200,8 @@ export async function runCli(argv, io = { stdout: process.stdout, stderr: proces
     io.stderr.write(`Unknown command "${command}". Run "svgtidy --help" for usage.\n`);
     return 1;
   } catch (err) {
-    io.stderr.write(`Error: ${err.message}\n`);
+    const code = err && err.name === 'SvgInputError' ? `[${err.code}] ` : '';
+    io.stderr.write(`Error: ${code}${err.message}\n`);
     return 1;
   }
 }

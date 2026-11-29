@@ -131,18 +131,118 @@ function classifyLightSelectorStack(selectors) {
   return { isLight: matchesRoot, isRoot: matchesRoot };
 }
 
+function parseVarCalls(text, baseOffset, lineStarts, relPath) {
+  const refs = [];
+  const varStartRe = /(?<![A-Za-z0-9_-])var\(/gi;
+  let i = 0;
+
+  while (i < text.length) {
+    varStartRe.lastIndex = i;
+    const match = varStartRe.exec(text);
+    if (!match) break;
+
+    const callStart = match.index;
+    const openParenIdx = callStart + match[0].length - 1;
+    let depth = 1;
+    let inQuote = null;
+    let firstCommaIdx = -1;
+    let closeParenIdx = -1;
+
+    for (let j = openParenIdx + 1; j < text.length; j += 1) {
+      const ch = text[j];
+      const prev = text[j - 1];
+      if (inQuote) {
+        if (ch === inQuote && prev !== '\\') {
+          inQuote = null;
+        }
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        inQuote = ch;
+        continue;
+      }
+      if (ch === '(') {
+        depth += 1;
+        continue;
+      }
+      if (ch === ')') {
+        depth -= 1;
+        if (depth === 0) {
+          closeParenIdx = j;
+          break;
+        }
+        continue;
+      }
+      if (ch === ',' && depth === 1 && firstCommaIdx === -1) {
+        firstCommaIdx = j;
+      }
+    }
+
+    if (closeParenIdx === -1) {
+      i = openParenIdx + 1;
+      continue;
+    }
+
+    const nameSlice = firstCommaIdx === -1
+      ? text.slice(openParenIdx + 1, closeParenIdx)
+      : text.slice(openParenIdx + 1, firstCommaIdx);
+    const name = nameSlice.trim();
+
+    if (/^--[A-Za-z0-9_-]+$/.test(name)) {
+      const hasFallback = firstCommaIdx !== -1;
+      const rawFallback = hasFallback ? text.slice(firstCommaIdx + 1, closeParenIdx) : null;
+      const fallback = hasFallback ? rawFallback.trim() : null;
+      const fallbackRefs = hasFallback && rawFallback
+        ? parseVarCalls(rawFallback, baseOffset + firstCommaIdx + 1, lineStarts, relPath)
+        : [];
+      const loc = lineStarts ? offsetToLoc(lineStarts, baseOffset + callStart) : { line: 1, column: 1 };
+      refs.push({
+        name,
+        hasFallback,
+        fallback,
+        fallbackRefs,
+        file: relPath,
+        line: loc.line,
+        column: loc.column,
+        start: callStart,
+        end: closeParenIdx + 1
+      });
+      i = closeParenIdx + 1;
+    } else {
+      i = openParenIdx + 1;
+    }
+  }
+
+  return refs;
+}
+
 function extractVarRefsFromText(text, baseOffset, lineStarts, relPath, outRefs) {
-  const varRe = /var\(\s*(--[A-Za-z0-9_-]+)\s*(?:,\s*([^)]+))?\)/g;
-  let match;
-  while ((match = varRe.exec(text)) !== null) {
-    const loc = offsetToLoc(lineStarts, baseOffset + match.index);
-    outRefs.push({
-      name: match[1],
-      fallback: match[2] ? match[2].trim() : null,
-      file: relPath,
-      line: loc.line,
-      column: loc.column
-    });
+  const parsed = parseVarCalls(text, baseOffset, lineStarts, relPath);
+  for (const ref of parsed) {
+    outRefs.push(ref);
+  }
+}
+
+function collectUnresolvedVarRefs(refs, declaredTokens, outIssues) {
+  for (const ref of refs) {
+    if (declaredTokens.has(ref.name)) {
+      continue;
+    }
+    if (!ref.hasFallback || !ref.fallback) {
+      outIssues.push({
+        rule: 'undefined-token',
+        severity: 'error',
+        token: ref.name,
+        file: ref.file,
+        line: ref.line,
+        column: ref.column,
+        message: `Undefined CSS custom property reference var(${ref.name}) has no matching declaration`
+      });
+      continue;
+    }
+    if (ref.fallbackRefs.length > 0) {
+      collectUnresolvedVarRefs(ref.fallbackRefs, declaredTokens, outIssues);
+    }
   }
 }
 
@@ -638,13 +738,28 @@ function resolveTokenValue(name, mode, lightTokens, darkTokens, visited = new Se
       : lightTokens.get(name);
   if (!entry) return null;
 
-  const raw = entry.rawValue;
-  const resolved = raw.replace(/var\(\s*(--[A-Za-z0-9_-]+)\s*(?:,\s*([^)]+))?\)/g, (_m, refName, fallback) => {
-    const sub = resolveTokenValue(refName, mode, lightTokens, darkTokens, new Set(visited));
-    if (sub !== null) return sub;
-    return fallback ? fallback.trim() : _m;
-  });
-  return resolved.trim();
+  function resolveExpr(expr) {
+    const refs = parseVarCalls(expr, 0, null, null);
+    if (refs.length === 0) return expr;
+    let out = '';
+    let cursor = 0;
+    for (const ref of refs) {
+      out += expr.slice(cursor, ref.start);
+      const sub = resolveTokenValue(ref.name, mode, lightTokens, darkTokens, new Set(visited));
+      if (sub !== null) {
+        out += sub;
+      } else if (ref.hasFallback && ref.fallback) {
+        out += resolveExpr(ref.fallback);
+      } else {
+        out += expr.slice(ref.start, ref.end);
+      }
+      cursor = ref.end;
+    }
+    out += expr.slice(cursor);
+    return out;
+  }
+
+  return resolveExpr(entry.rawValue).trim();
 }
 
 function extractFgSuffix(name) {
@@ -821,19 +936,7 @@ export function auditDirectory(targetDir) {
     });
   }
 
-  for (const ref of state.varReferences) {
-    if (!state.declaredTokens.has(ref.name)) {
-      issues.push({
-        rule: 'undefined-token',
-        severity: 'error',
-        token: ref.name,
-        file: ref.file,
-        line: ref.line,
-        column: ref.column,
-        message: `Undefined CSS custom property reference var(${ref.name}) has no matching declaration`
-      });
-    }
-  }
+  collectUnresolvedVarRefs(state.varReferences, state.declaredTokens, issues);
 
   const candidatePairs = discoverTokenPairs(colorTokenNames, state.explicitPairs);
   const evaluatedPairs = [];

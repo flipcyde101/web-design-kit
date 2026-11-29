@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { optimizeSvgContent } from './optimize.js';
-import { toPascalCase } from './fs-utils.js';
+import { optimizeSvgTree } from './optimize.js';
+import { toPascalCase, readSvgFile } from './fs-utils.js';
+import { SvgInputError, parseStyleDeclarations, readSvg } from './svg-policy.js';
+import { escapeAttr, escapeText, rootAttributesWithNamespaces, serializeNode } from './svg-tree.js';
 
 const REACT_ATTR_MAP = {
   class: 'className',
@@ -91,40 +93,53 @@ const REACT_ATTR_MAP = {
   'xmlns:xlink': 'xmlnsXlink'
 };
 
-function parseSvgRoot(cleanSvg) {
-  const openMatch = cleanSvg.match(/^<svg\b([^>]*)>/i);
-  if (!openMatch) {
-    throw new Error('Input does not start with a valid <svg> element');
-  }
-  const attrString = openMatch[1];
-  const isSelfClosing = openMatch[0].endsWith('/>');
-  const inner = isSelfClosing
-    ? ''
-    : cleanSvg.slice(openMatch[0].length).replace(/<\/svg>\s*$/i, '');
 
-  const attrs = [];
-  const attrRegex = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-  let m;
-  while ((m = attrRegex.exec(attrString)) !== null) {
-    attrs.push({ name: m[1], value: m[2] ?? m[3] });
-  }
-  return { attrs, inner: inner.trim() };
+const FRAMEWORKS = ['react', 'svelte', 'vue', 'html'];
+// Frameworks that treat { } in markup as code or interpolation.
+const BRACE_FRAMEWORKS = new Set(['react', 'svelte', 'vue']);
+
+function reactKey(name) {
+  if (name.startsWith('data-') || name.startsWith('aria-')) return name;
+  return REACT_ATTR_MAP[name] || REACT_ATTR_MAP[name.toLowerCase()] || name;
 }
 
-function reactifyAttributes(markup) {
-  return markup.replace(/<([a-zA-Z][a-zA-Z0-9:-]*)([^>]*)>/g, (full, tag, rest) => {
-    const converted = rest.replace(
-      /\s([a-zA-Z_:][a-zA-Z0-9_.:-]*)(\s*=\s*(?:"[^"]*"|'[^']*'))/g,
-      (m, attrName, rhs) => {
-        if (attrName.startsWith('data-') || attrName.startsWith('aria-')) {
-          return m;
-        }
-        const mapped = REACT_ATTR_MAP[attrName] || REACT_ATTR_MAP[attrName.toLowerCase()];
-        return mapped ? ` ${mapped}${rhs}` : m;
+function cssPropToCamel(prop) {
+  return prop.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+}
+
+function renderAttr(framework) {
+  return (name, value) => {
+    if (framework === 'react') {
+      if (name === 'style') {
+        const body = parseStyleDeclarations(value)
+          .map((d) => `${cssPropToCamel(d.prop)}: ${JSON.stringify(d.value)}`)
+          .join(', ');
+        return `style={{ ${body} }}`;
       }
-    );
-    return `<${tag}${converted}>`;
-  });
+      return `${reactKey(name)}="${escapeAttr(value)}"`;
+    }
+    return `${name}="${escapeAttr(value)}"`;
+  };
+}
+
+function assertTemplateSafeText(nodes, framework) {
+  for (const node of nodes) {
+    if (node.type === 'text') {
+      if (/[{}]/.test(node.value)) {
+        throw new SvgInputError(
+          'unsafe-template-text',
+          `Text content containing { or } cannot be emitted safely for ${framework}`,
+          'unsafe'
+        );
+      }
+    } else {
+      assertTemplateSafeText(node.children, framework);
+    }
+  }
+}
+
+function lengthOrDefault(root, name) {
+  return root.attrs.find((a) => a.name === name)?.value || '24';
 }
 
 export function generateComponent(svgSource, {
@@ -133,7 +148,7 @@ export function generateComponent(svgSource, {
   filePath = 'Icon.svg'
 } = {}) {
   const fw = String(framework || '').toLowerCase();
-  if (!['react', 'svelte', 'vue', 'html'].includes(fw)) {
+  if (!FRAMEWORKS.includes(fw)) {
     throw new Error(`Unsupported --framework "${framework}". Expected react, svelte, vue, or html.`);
   }
 
@@ -142,25 +157,26 @@ export function generateComponent(svgSource, {
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
     .toLowerCase();
 
-  const optimized = optimizeSvgContent(svgSource);
-  const { attrs, inner } = parseSvgRoot(optimized);
-  const innerWithoutTitle = inner.replace(/^<title\b[^>]*>[\s\S]*?<\/title>/i, '').trim();
+  // Validate first: rejected input never reaches code generation.
+  const root = optimizeSvgTree(readSvg(String(svgSource ?? '')));
+  if (BRACE_FRAMEWORKS.has(fw)) assertTemplateSafeText(root.children, fw);
 
-  const defaultWidth = attrs.find((a) => a.name === 'width')?.value || '24';
-  const defaultHeight = attrs.find((a) => a.name === 'height')?.value || '24';
-  const baseAttrs = attrs.filter((a) => a.name !== 'width' && a.name !== 'height');
+  const first = root.children[0];
+  const contentNodes = first && first.type === 'element' && first.name === 'title'
+    ? root.children.slice(1)
+    : root.children;
+
+  const defaultWidth = lengthOrDefault(root, 'width');
+  const defaultHeight = lengthOrDefault(root, 'height');
+  const attrRenderer = renderAttr(fw);
+  const renderedInner = contentNodes.map((n) => serializeNode(n, attrRenderer)).join('');
+
+  const namespaced = rootAttributesWithNamespaces(root);
+  const baseAttrs = namespaced.filter((a) => a.name !== 'width' && a.name !== 'height');
+  const frameworkAttrs = baseAttrs.filter((a) => a.name !== 'role' && a.name !== 'aria-hidden');
+  const rootAttrStr = frameworkAttrs.map((a) => attrRenderer(a.name, a.value)).join(' ');
 
   if (fw === 'react') {
-    const rootAttrStr = baseAttrs
-      .map(({ name: k, value: v }) => {
-        const key = (k.startsWith('data-') || k.startsWith('aria-'))
-          ? k
-          : (REACT_ATTR_MAP[k] || k);
-        return `${key}="${v}"`;
-      })
-      .join(' ');
-    const jsxInner = reactifyAttributes(innerWithoutTitle);
-
     return [
       '/**',
       ` * @typedef {import('react').SVGProps<SVGSVGElement> & { size?: number | string; title?: string }} ${componentName}Props`,
@@ -173,7 +189,7 @@ export function generateComponent(svgSource, {
       '  return (',
       `    <svg ${rootAttrStr} width={size ?? width ?? "${defaultWidth}"} height={size ?? height ?? "${defaultHeight}"} role={title ? "img" : undefined} aria-hidden={title ? undefined : true} {...props}>`,
       '      {title ? <title>{title}</title> : null}',
-      jsxInner ? `      ${jsxInner}` : '',
+      renderedInner ? `      ${renderedInner}` : '',
       '    </svg>',
       '  );',
       '}',
@@ -184,7 +200,6 @@ export function generateComponent(svgSource, {
   }
 
   if (fw === 'svelte') {
-    const rootAttrStr = baseAttrs.map(({ name: k, value: v }) => `${k}="${v}"`).join(' ');
     return [
       '<script lang="ts">',
       "  import type { SVGAttributes } from 'svelte/elements';",
@@ -199,14 +214,13 @@ export function generateComponent(svgSource, {
       '',
       `<svg ${rootAttrStr} width={size ?? width} height={size ?? height} role={title ? 'img' : undefined} aria-hidden={title ? undefined : 'true'} {...props}>`,
       '  {#if title}<title>{title}</title>{/if}',
-      innerWithoutTitle ? `  ${innerWithoutTitle}` : '',
+      renderedInner ? `  ${renderedInner}` : '',
       '</svg>',
       ''
     ].filter(Boolean).join('\n');
   }
 
   if (fw === 'vue') {
-    const rootAttrStr = baseAttrs.map(({ name: k, value: v }) => `${k}="${v}"`).join(' ');
     return [
       '<script setup lang="ts">',
       'withDefaults(defineProps<{',
@@ -225,7 +239,7 @@ export function generateComponent(svgSource, {
       '<template>',
       `  <svg ${rootAttrStr} :width="size ?? width" :height="size ?? height" :role="title ? 'img' : undefined" :aria-hidden="title ? undefined : 'true'" v-bind="$attrs">`,
       '    <title v-if="title">{{ title }}</title>',
-      innerWithoutTitle ? `    ${innerWithoutTitle}` : '',
+      renderedInner ? `    ${renderedInner}` : '',
       '  </svg>',
       '</template>',
       ''
@@ -233,19 +247,26 @@ export function generateComponent(svgSource, {
   }
 
   // html
-  const filteredHtmlAttrs = baseAttrs.filter((a) => a.name !== 'class' && a.name !== 'role' && a.name !== 'aria-hidden');
   const existingClass = baseAttrs.find((a) => a.name === 'class')?.value;
-  const mergedClass = existingClass ? `svgtidy-icon ${kebabName} ${existingClass}` : `svgtidy-icon ${kebabName}`;
-  const htmlAttrStr = [
-    ...filteredHtmlAttrs.map(({ name: k, value: v }) => `${k}="${v}"`),
-    `width="${defaultWidth}"`,
-    `height="${defaultHeight}"`,
-    `class="${mergedClass}"`,
-    'role="img"',
-    `aria-label="${componentName}"`
-  ].join(' ');
+  const mergedClass = existingClass
+    ? `svgtidy-icon ${kebabName} ${existingClass}`
+    : `svgtidy-icon ${kebabName}`;
+  // Keep exactly one label: the author's own when present, otherwise the component name.
+  const existingLabel = baseAttrs.find((a) => a.name === 'aria-label')?.value;
+  const htmlAttrs = [
+    ...baseAttrs.filter(
+      (a) => a.name !== 'class' && a.name !== 'role' && a.name !== 'aria-hidden' && a.name !== 'aria-label'
+    ),
+    { name: 'width', value: defaultWidth },
+    { name: 'height', value: defaultHeight },
+    { name: 'class', value: mergedClass },
+    { name: 'role', value: 'img' },
+    { name: 'aria-label', value: existingLabel ?? componentName }
+  ];
+  const htmlAttrStr = htmlAttrs.map((a) => attrRenderer(a.name, a.value)).join(' ');
+  const allInner = root.children.map((n) => serializeNode(n, attrRenderer)).join('');
 
-  return `<svg ${htmlAttrStr}>${inner}</svg>\n`;
+  return `<svg ${htmlAttrStr}>${allInner}</svg>\n`;
 }
 
 export function generateComponentFromFile(svgFile, {
@@ -257,7 +278,7 @@ export function generateComponentFromFile(svgFile, {
   if (!fs.existsSync(resolved)) {
     throw new Error(`SVG file does not exist: ${svgFile}`);
   }
-  const source = fs.readFileSync(resolved, 'utf8');
+  const source = readSvgFile(resolved);
   const code = generateComponent(source, {
     framework,
     name,

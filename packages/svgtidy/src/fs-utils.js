@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { LIMITS, SvgInputError } from './xml-reader.js';
 
 export function collectSvgFiles(fileOrDir) {
   const resolved = path.resolve(fileOrDir);
@@ -48,4 +49,12 @@ export function toPascalCase(raw) {
   const parts = base.split(/\s+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1));
   const joined = parts.join('');
   return /^[A-Za-z_$]/.test(joined) ? joined : `Svg${joined}`;
+}
+
+export function readSvgFile(filePath) {
+  const { size } = fs.statSync(filePath);
+  if (size > LIMITS.maxBytes) {
+    throw new SvgInputError('input-too-large', `SVG file exceeds ${LIMITS.maxBytes} bytes: ${filePath}`);
+  }
+  return fs.readFileSync(filePath, 'utf8');
 }

@@ -27,7 +27,7 @@ node ./bin/tokenlint.js ui . --port 4325
 
 1. **Hardcoded color literals (`hardcoded-color`)**: Detects `#hex`, `rgb()`, `rgba()`, `hsl()`, and `hsla()` literals in component CSS rules and `.html`, `.jsx`, `.tsx`, `.svelte`, and `.vue` files that bypass `--*` custom properties.
 2. **Dark-mode token parity (`missing-dark-token`)**: Verifies every `:root` color token has a matching override in `[data-theme="dark"]`, `.dark`, `@media (prefers-color-scheme: dark)`, or `tokens.json`.
-3. **Undefined custom property references (`undefined-token`)**: Flags `var(--foo)` references that have no matching `--foo` declaration in CSS, Tailwind theme config, or `tokens.json`.
+3. **Undefined custom property references (`undefined-token`)**: Flags `var(--foo)` references that have no matching `--foo` declaration and no valid fallback, while inspecting nested `var(...)` fallback references when the primary custom property is undefined.
 4. **WCAG 2.1 contrast (`contrast-fail`)**: Computes exact sRGB relative luminance ratios across `--fg*`/`--text*` vs `--bg*`/`--surface*` pairs, `@pair` CSS comment annotations (`/* @pair --fg-hero on --bg-hero large */`), and `tokens.json` pairs against WCAG AA (`4.5:1` normal, `3.0:1` large).
 
 ## Development & Tests
